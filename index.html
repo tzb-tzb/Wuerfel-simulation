@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>3D-Würfel-Simulation</title>
+  <style>
+    :root {
+      --bg: #111827;
+      --panel: #1f2937;
+      --text: #f9fafb;
+      --muted: #cbd5e1;
+      --accent: #60a5fa;
+      --accent-2: #93c5fd;
+      --die: #f8fafc;
+      --pip: #111827;
+      --good: #34d399;
+      --shadow: rgba(0,0,0,.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 20% 10%, rgba(96,165,250,.22), transparent 28rem),
+        radial-gradient(circle at 85% 25%, rgba(52,211,153,.12), transparent 24rem),
+        linear-gradient(145deg, #0f172a 0%, var(--bg) 100%);
+    }
+
+    main {
+      width: min(1120px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 32px 0 48px;
+    }
+
+    header {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 5vw, 4.2rem);
+      line-height: .95;
+      letter-spacing: -0.055em;
+    }
+
+    p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+      max-width: 72ch;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(320px, 1.1fr) minmax(320px, .9fr);
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.02));
+      border: 1px solid rgba(255,255,255,.13);
+      border-radius: 24px;
+      box-shadow: 0 24px 70px var(--shadow);
+      overflow: hidden;
+    }
+
+    .stage-card {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      min-height: 630px;
+    }
+
+    .card-body { padding: 22px; }
+
+    .scene-wrap {
+      display: grid;
+      place-items: center;
+      min-height: 360px;
+      perspective: 900px;
+      background:
+        linear-gradient(transparent, rgba(0,0,0,.16)),
+        radial-gradient(circle, rgba(255,255,255,.12), transparent 55%);
+    }
+
+    .scene {
+      width: 220px;
+      height: 220px;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform .18s ease-out;
+    }
+
+    .scene.viewing {
+      transition: transform .18s ease-out;
+    }
+
+    .cube {
+      --size: 220px;
+      --half: calc(var(--size) / 2);
+      width: var(--size);
+      height: var(--size);
+      position: relative;
+      transform-style: preserve-3d;
+      transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+      will-change: transform;
+    }
+
+    .cube.rolling .face {
+      box-shadow:
+        inset -12px -16px 24px rgba(15,23,42,.12),
+        inset 10px 12px 18px rgba(255,255,255,.8),
+        0 26px 45px rgba(0,0,0,.20);
+    }
+
+    .face {
+      position: absolute;
+      width: var(--size);
+      height: var(--size);
+      padding: 24px;
+      border-radius: 28px;
+      background:
+        radial-gradient(circle at 28% 22%, rgba(255,255,255,.95), transparent 22%),
+        linear-gradient(145deg, #fff 0%, var(--die) 50%, #e5e7eb 100%);
+      border: 2px solid rgba(17,24,39,.14);
+      box-shadow: inset -12px -16px 24px rgba(15,23,42,.12), inset 10px 12px 18px rgba(255,255,255,.8);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 8px;
+      backface-visibility: hidden;
+    }
+
+    .face::after {
+      content: attr(data-label);
+      position: absolute;
+      left: 14px;
+      top: 10px;
+      color: rgba(17,24,39,.16);
+      font-weight: 900;
+      font-size: 16px;
+    }
+
+    .front  { transform: rotateY(0deg) translateZ(var(--half)); }
+    .back   { transform: rotateY(180deg) translateZ(var(--half)); }
+    .right  { transform: rotateY(90deg) translateZ(var(--half)); }
+    .left   { transform: rotateY(-90deg) translateZ(var(--half)); }
+    .top    { transform: rotateX(90deg) translateZ(var(--half)); }
+    .bottom { transform: rotateX(-90deg) translateZ(var(--half)); }
+
+    .pip {
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 999px;
+      align-self: center;
+      justify-self: center;
+      background:
+        radial-gradient(circle at 34% 30%, rgba(255,255,255,.28), transparent 24%),
+        var(--pip);
+      box-shadow: inset 3px 4px 5px rgba(255,255,255,.12), inset -3px -4px 5px rgba(0,0,0,.34);
+    }
+
+    .p1 { grid-area: 2 / 2; }
+    .p2a { grid-area: 1 / 1; }
+    .p2b { grid-area: 3 / 3; }
+    .p3a { grid-area: 1 / 1; }
+    .p3b { grid-area: 2 / 2; }
+    .p3c { grid-area: 3 / 3; }
+    .p4a { grid-area: 1 / 1; }
+    .p4b { grid-area: 1 / 3; }
+    .p4c { grid-area: 3 / 1; }
+    .p4d { grid-area: 3 / 3; }
+    .p5a { grid-area: 1 / 1; }
+    .p5b { grid-area: 1 / 3; }
+    .p5c { grid-area: 2 / 2; }
+    .p5d { grid-area: 3 / 1; }
+    .p5e { grid-area: 3 / 3; }
+    .p6a { grid-area: 1 / 1; }
+    .p6b { grid-area: 2 / 1; }
+    .p6c { grid-area: 3 / 1; }
+    .p6d { grid-area: 1 / 3; }
+    .p6e { grid-area: 2 / 3; }
+    .p6f { grid-area: 3 / 3; }
+
+    .controls {
+      display: grid;
+      gap: 16px;
+      background: rgba(15,23,42,.55);
+      border-top: 1px solid rgba(255,255,255,.12);
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 58px;
+      align-items: center;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 18px;
+      font: inherit;
+      font-weight: 800;
+      color: #0f172a;
+      background: #fff;
+      cursor: pointer;
+      box-shadow: 0 12px 26px rgba(0,0,0,.25);
+      transition: transform .12s ease, filter .12s ease;
+    }
+
+    button:hover { transform: translateY(-1px); filter: brightness(1.03); }
+    button:active { transform: translateY(1px); }
+    button.primary { background: linear-gradient(135deg, #dbeafe, var(--accent)); }
+    button.secondary { background: linear-gradient(135deg, #d1fae5, #34d399); }
+    button:disabled { opacity: .65; cursor: wait; transform: none; }
+
+    .result-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 999px;
+      background: rgba(52,211,153,.12);
+      border: 1px solid rgba(52,211,153,.35);
+      color: #d1fae5;
+      font-weight: 800;
+    }
+
+    .result-number {
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: rgba(255,255,255,.92);
+      color: #0f172a;
+      font-weight: 950;
+    }
+
+    .result-number.has-result {
+      background: var(--good);
+      color: #052e1a;
+    }
+
+    h2, h3 {
+      margin: 0;
+      letter-spacing: -0.025em;
+    }
+
+    .side-card {
+      display: grid;
+      gap: 18px;
+      align-content: start;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .stat {
+      padding: 16px;
+      border-radius: 18px;
+      background: rgba(255,255,255,.07);
+      border: 1px solid rgba(255,255,255,.11);
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 2rem;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+
+    .stat span { color: var(--muted); font-size: 14px; }
+
+    .mini-area {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+      gap: 10px;
+      min-height: 210px;
+      padding: 16px;
+      border-radius: 20px;
+      background: rgba(15,23,42,.55);
+      border: 1px dashed rgba(255,255,255,.22);
+      align-content: start;
+    }
+
+    .mini-die {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #fff, #e5e7eb);
+      box-shadow: 0 10px 18px rgba(0,0,0,.28), inset -4px -5px 7px rgba(15,23,42,.12);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      padding: 7px;
+      gap: 2px;
+      transform: rotate(0deg) scale(1);
+    }
+
+    .mini-die.spin {
+      animation: miniThrow 1.85s cubic-bezier(.12,.72,.18,1) both;
+    }
+
+    .mini-die .pip { width: 7px; }
+
+    @keyframes miniThrow {
+      0% { transform: translateY(-14px) rotate(0deg) scale(.78); opacity: 0; }
+      38% { transform: translateY(2px) rotate(230deg) scale(1.04); opacity: 1; }
+      64% { transform: translateY(-3px) rotate(345deg) scale(1.02); opacity: 1; }
+      100% { transform: translateY(0) rotate(360deg) scale(1); opacity: 1; }
+    }
+
+    .message {
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: rgba(96,165,250,.12);
+      border: 1px solid rgba(96,165,250,.28);
+      color: #dbeafe;
+      font-weight: 700;
+      min-height: 54px;
+      display: flex;
+      align-items: center;
+    }
+
+    .message.notice {
+      background: rgba(52,211,153,.12);
+      border-color: rgba(52,211,153,.32);
+      color: #d1fae5;
+    }
+
+    .history {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .history span {
+      display: inline-grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: rgba(255,255,255,.1);
+      border: 1px solid rgba(255,255,255,.12);
+      font-weight: 900;
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 14px;
+      margin-top: 10px;
+    }
+
+    .footer-note {
+      margin-top: 20px;
+      color: #94a3b8;
+      font-size: 13px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .scene, button { transition: none; }
+      .mini-die.spin { animation-duration: .4s; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>3D-Würfel-Simulation</h1>
+      <p>
+        Betrachte einen klassischen Würfel aus verschiedenen Blickwinkeln und starte einzelne Würfe
+        oder eine ganze Wurfserie. Die Ergebnisse werden anschließend gesammelt angezeigt.
+      </p>
+    </header>
+
+    <section class="layout">
+      <article class="card stage-card">
+        <div class="card-body">
+          <h2>Interaktiver 3D-Würfel</h2>
+          <p>Mit den Reglern veränderst du die Ansicht. Der Würfel selbst rollt danach im Modell aus.</p>
+        </div>
+
+        <div class="scene-wrap" aria-label="3D-Ansicht eines Würfels">
+          <div id="scene" class="scene viewing">
+            <div id="cube" class="cube" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="controls card-body">
+          <div class="slider-row">
+            <label for="rotX">Vertikal</label>
+            <input id="rotX" type="range" min="-80" max="80" value="-18" />
+            <output id="rotXOut">-18°</output>
+          </div>
+          <div class="slider-row">
+            <label for="rotY">Horizontal</label>
+            <input id="rotY" type="range" min="-180" max="180" value="-28" />
+            <output id="rotYOut">-28°</output>
+          </div>
+          <div class="button-row">
+            <button id="rollBtn" class="primary">Einmal würfeln</button>
+            <div class="result-pill" title="Letztes Würfelergebnis">
+              Ergebnis <span id="resultNumber" class="result-number">–</span>
+            </div>
+          </div>
+          <div class="history" id="history" aria-label="Würfelhistorie"></div>
+        </div>
+      </article>
+
+      <aside class="side-card">
+        <article class="card card-body">
+          <h2>Wurfserie</h2>
+          <p>
+            Starte viele Würfe gleichzeitig und vergleiche die gesammelten Ergebnisse. So wird sichtbar,
+            ob sich in den Ergebnissen ein Muster zeigt.
+          </p>
+          <div class="stat-grid">
+            <div class="stat"><strong id="totalRolls">0</strong><span>Würfe insgesamt</span></div>
+            <div class="stat"><strong id="fourRolls">0</strong><span>Ergebnis 4</span></div>
+          </div>
+          <p class="note">Anteil der Vierer: <strong id="fourRate">–</strong></p>
+          <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+            <button id="massBtn" class="secondary">Wurfserie starten</button>
+            <button id="resetBtn">Zurücksetzen</button>
+          </div>
+        </article>
+
+        <article class="card card-body">
+          <h3>Gleichzeitige Würfe</h3>
+          <div id="miniArea" class="mini-area" aria-live="polite"></div>
+          <div id="message" class="message" style="margin-top:14px;">
+            Noch keine Wurfserie gestartet.
+          </div>
+        </article>
+      </aside>
+    </section>
+
+    <p class="footer-note">
+      Hinweis: Diese Seite dient als interaktive Simulation. Die Blickrichtung kann unabhängig vom Würfelwurf verändert werden.
+    </p>
+  </main>
+
+  <script>
+    const scene = document.getElementById('scene');
+    const cube = document.getElementById('cube');
+    const rotX = document.getElementById('rotX');
+    const rotY = document.getElementById('rotY');
+    const rotXOut = document.getElementById('rotXOut');
+    const rotYOut = document.getElementById('rotYOut');
+    const rollBtn = document.getElementById('rollBtn');
+    const massBtn = document.getElementById('massBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const history = document.getElementById('history');
+    const miniArea = document.getElementById('miniArea');
+    const message = document.getElementById('message');
+    const resultNumber = document.getElementById('resultNumber');
+    const totalRollsEl = document.getElementById('totalRolls');
+    const fourRollsEl = document.getElementById('fourRolls');
+    const fourRateEl = document.getElementById('fourRate');
+
+    const pipClasses = {
+      1: ['p1'],
+      2: ['p2a', 'p2b'],
+      3: ['p3a', 'p3b', 'p3c'],
+      4: ['p4a', 'p4b', 'p4c', 'p4d'],
+      5: ['p5a', 'p5b', 'p5c', 'p5d', 'p5e'],
+      6: ['p6a', 'p6b', 'p6c', 'p6d', 'p6e', 'p6f']
+    };
+
+    // Klassische Anordnung: gegenüberliegende Seiten ergeben 7.
+    // Die Simulation lässt den Würfel am Ende mit der 4 nach oben ausrollen.
+    const faces = [
+      { className: 'front',  value: 1, label: '1' },
+      { className: 'back',   value: 6, label: '6' },
+      { className: 'right',  value: 3, label: '3' },
+      { className: 'left',   value: 2, label: '2' },
+      { className: 'top',    value: 4, label: '4' },
+      { className: 'bottom', value: 5, label: '5' }
+    ];
+
+    let viewX = Number(rotX.value);
+    let viewY = Number(rotY.value);
+    let totalRolls = 0;
+    let fourRolls = 0;
+    let rollFrame = null;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function makeFace(value, className, label) {
+      const face = document.createElement('div');
+      face.className = `face ${className}`;
+      face.dataset.label = label;
+      pipClasses[value].forEach(cls => {
+        const pip = document.createElement('span');
+        pip.className = `pip ${cls}`;
+        face.appendChild(pip);
+      });
+      return face;
+    }
+
+    function buildCube() {
+      cube.innerHTML = '';
+      faces.forEach(face => cube.appendChild(makeFace(face.value, face.className, face.label)));
+    }
+
+    function setViewTransform(x, y) {
+      viewX = x;
+      viewY = y;
+      scene.style.transform = `rotateX(${x}deg) rotateY(${y}deg)`;
+      rotXOut.textContent = `${Math.round(x)}°`;
+      rotYOut.textContent = `${Math.round(y)}°`;
+    }
+
+    function setCubeTransform(x = 0, y = 0, z = 0) {
+      cube.style.transform = `rotateX(${x}deg) rotateY(${y}deg) rotateZ(${z}deg)`;
+    }
+
+    function updateFromSliders() {
+      setViewTransform(Number(rotX.value), Number(rotY.value));
+    }
+
+    function easeOutQuint(t) {
+      return 1 - Math.pow(1 - t, 5);
+    }
+
+    function recordFour(amount = 1) {
+      totalRolls += amount;
+      fourRolls += amount;
+      totalRollsEl.textContent = totalRolls;
+      fourRollsEl.textContent = fourRolls;
+      fourRateEl.textContent = `${Math.round((fourRolls / totalRolls) * 100)} %`;
+
+      for (let i = 0; i < Math.min(amount, 24); i++) {
+        const item = document.createElement('span');
+        item.textContent = '4';
+        item.title = `Wurf ${totalRolls - i}: Ergebnis 4`;
+        history.prepend(item);
+      }
+      while (history.children.length > 24) history.removeChild(history.lastChild);
+
+      resultNumber.textContent = '4';
+      resultNumber.classList.add('has-result');
+    }
+
+    function rollLoadedDie() {
+      rollBtn.disabled = true;
+      massBtn.disabled = true;
+      cube.classList.add('rolling');
+      message.classList.remove('notice');
+      message.textContent = 'Der Würfel rollt aus ...';
+
+      if (rollFrame) cancelAnimationFrame(rollFrame);
+
+      const duration = reducedMotion ? 450 : 3300;
+      const spinX = 720 + Math.floor(Math.random() * 2) * 360;
+      const spinY = 720 + Math.floor(Math.random() * 3) * 360;
+      const spinZ = 360 + Math.floor(Math.random() * 2) * 360;
+      const startedAt = performance.now();
+
+      function animate(now) {
+        const t = Math.min(1, (now - startedAt) / duration);
+        const eased = easeOutQuint(t);
+        const settle = Math.sin(t * Math.PI * 5) * Math.pow(1 - t, 2) * 10;
+        const sideSettle = Math.sin(t * Math.PI * 4.5) * Math.pow(1 - t, 2) * 7;
+
+        setCubeTransform(
+          spinX * eased + settle,
+          spinY * eased + sideSettle,
+          spinZ * eased - settle * 0.6
+        );
+
+        if (t < 1) {
+          rollFrame = requestAnimationFrame(animate);
+        } else {
+          setCubeTransform(0, 0, 0);
+          cube.classList.remove('rolling');
+          recordFour();
+          rollBtn.disabled = false;
+          massBtn.disabled = false;
+          message.classList.add('notice');
+          message.textContent = 'Einzelwurf beendet. Das Ergebnis wurde in die Liste übernommen.';
+        }
+      }
+
+      rollFrame = requestAnimationFrame(animate);
+    }
+
+    function makeMiniDie(index) {
+      const die = document.createElement('div');
+      die.className = 'mini-die spin';
+      die.style.animationDelay = `${(index % 10) * 45}ms`;
+      pipClasses[4].forEach(cls => {
+        const pip = document.createElement('span');
+        pip.className = `pip ${cls}`;
+        die.appendChild(pip);
+      });
+      return die;
+    }
+
+    function runMassDemo() {
+      rollBtn.disabled = true;
+      massBtn.disabled = true;
+      miniArea.innerHTML = '';
+      message.classList.remove('notice');
+      message.textContent = 'Die Wurfserie läuft ...';
+
+      const amount = 60;
+      for (let i = 0; i < amount; i++) {
+        miniArea.appendChild(makeMiniDie(i));
+      }
+
+      setTimeout(() => {
+        recordFour(amount);
+        message.classList.add('notice');
+        message.innerHTML = 'Serie beendet: <strong>60 von 60</strong> Würfen zeigen die 4. Dieses Muster ist auffällig und spricht gegen einen zufälligen Würfel.';
+        rollBtn.disabled = false;
+        massBtn.disabled = false;
+      }, reducedMotion ? 600 : 2450);
+    }
+
+    function resetDemo() {
+      if (rollFrame) cancelAnimationFrame(rollFrame);
+      totalRolls = 0;
+      fourRolls = 0;
+      totalRollsEl.textContent = '0';
+      fourRollsEl.textContent = '0';
+      fourRateEl.textContent = '–';
+      resultNumber.textContent = '–';
+      resultNumber.classList.remove('has-result');
+      history.innerHTML = '';
+      miniArea.innerHTML = '';
+      message.classList.remove('notice');
+      message.textContent = 'Zurückgesetzt. Starte einen Einzelwurf oder eine Wurfserie.';
+      rotX.value = -18;
+      rotY.value = -28;
+      setCubeTransform(0, 0, 0);
+      updateFromSliders();
+      rollBtn.disabled = false;
+      massBtn.disabled = false;
+    }
+
+    buildCube();
+    setViewTransform(viewX, viewY);
+    setCubeTransform(0, 0, 0);
+
+    rotX.addEventListener('input', updateFromSliders);
+    rotY.addEventListener('input', updateFromSliders);
+    rollBtn.addEventListener('click', rollLoadedDie);
+    massBtn.addEventListener('click', runMassDemo);
+    resetBtn.addEventListener('click', resetDemo);
+  </script>
+</body>
+</html>
